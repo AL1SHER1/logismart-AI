@@ -4,7 +4,7 @@ import streamlit as st
 import pandas as pd
 import plotly.express as px
 from datetime import date, timedelta
-from database import init_db, add_order, get_orders, update_order_status, delete_order
+from database import add_order, get_orders, update_order_status, delete_order
 from database import get_vehicles, add_vehicle, manage_vehicle, assign_vehicle
 import sqlite3
 from risk_module import assess
@@ -12,7 +12,9 @@ from optimizer import optimize_route
 
 st.set_page_config(page_title="LogiSmart AI", page_icon="🚚", layout="wide")
 
-init_db()
+from auth import require_login, logout
+from database import is_admin
+
 
 import plotly.io as pio
 pio.templates.default = "plotly_dark"
@@ -42,21 +44,30 @@ button[kind="primary"] {background:#39dc65;color:#08180d;border:0;font-weight:70
 </style>
 """, unsafe_allow_html=True)
 
+require_login()
+admin = is_admin()
+
 pages = ["Главная", "Заказы", "Транспорт", "Оптимизация маршрута", "ИИ-анализ", "Прогноз задержек", "Аналитика"]
 labels = dict(zip(pages, ["⌂  Главная", "▣  Заказы", "▱  Автопарк", "♧  Маршруты", "✧  ИИ-анализ", "△  Прогноз задержек", "▥  Аналитика"]))
+if admin:
+    pages.append("Все данные")
+    labels["Все данные"] = "Все данные пользователей"
 st.sidebar.markdown("### :green[▰] LogiSmart AI")
 st.sidebar.caption("Интеллектуальная логистика")
 page = st.sidebar.radio("Навигация", pages, format_func=lambda p: labels[p], key="navigation", label_visibility="collapsed")
 st.sidebar.divider()
-st.sidebar.caption("● Система управления • SQLite")
+st.sidebar.caption(st.session_state["auth_session"]["user"]["email"])
+st.sidebar.caption("Администратор" if admin else "Личный кабинет")
+if st.sidebar.button("Выйти"):
+    logout()
 
 def navigate(target):
     st.session_state.navigation = target
 
 def chart_style(fig, height=260):
     fig.update_layout(height=height, paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)", margin=dict(l=12,r=12,t=12,b=12), font_color="#dce5df")
-    fig.update_xaxes(gridcolor="#ffffff0b")
-    fig.update_yaxes(gridcolor="#ffffff12")
+    fig.update_xaxes(gridcolor="rgba(255,255,255,0.04)")
+    fig.update_yaxes(gridcolor="rgba(255,255,255,0.07)")
     return fig
 
 orders = get_orders()
@@ -360,3 +371,16 @@ elif page == "Аналитика":
             st.caption("Стоимость заказов не является прибылью: расходы не учитываются.")
             st.dataframe(filtered, hide_index=True, use_container_width=True)
             st.download_button("Скачать отчет по выбранным заказам", filtered.to_csv(index=False).encode('utf-8-sig'), 'orders_report.csv', 'text/csv')
+
+
+elif page == "Все данные" and admin:
+    st.title("Все данные пользователей")
+    all_orders = get_orders(True)
+    all_vehicles = get_vehicles(True)
+    st.metric("Все заказы", len(all_orders))
+    st.metric("Весь транспорт", len(all_vehicles))
+    st.caption("Просмотр всех аккаунтов. Изменение данных доступно только в собственном кабинете.")
+    st.subheader("Заказы")
+    st.dataframe(pd.DataFrame(all_orders), hide_index=True)
+    st.subheader("Транспорт")
+    st.dataframe(pd.DataFrame(all_vehicles), hide_index=True)
