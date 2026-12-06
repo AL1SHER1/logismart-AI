@@ -50,8 +50,12 @@ def require_login():
                     st.rerun()
                 else:
                     st.success('Проверьте почту для подтверждения регистрации, затем войдите.')
-            except requests.RequestException:
-                st.error('Не удалось выполнить запрос. Проверьте данные, подтверждение почты и настройки Supabase.')
+           except requests.RequestException as e:
+    if e.response is not None:
+        st.error(f"Ошибка Supabase: HTTP {e.response.status_code}")
+        st.code(e.response.text)
+    else:
+        st.error("Не удалось подключиться к Supabase.")
     st.stop()
 
 def logout():
