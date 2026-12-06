@@ -14,63 +14,121 @@ st.set_page_config(page_title="LogiSmart AI", page_icon="🚚", layout="wide")
 
 init_db()
 
+import plotly.io as pio
+pio.templates.default = "plotly_dark"
+
+pio.templates.default = "plotly_dark"
+px.defaults.color_discrete_sequence = ["#46df79", "#76a991", "#e4b65c", "#879ba1"]
+
 st.markdown("""
 <style>
-    .block-container {padding-top: 1.7rem; padding-bottom: 2rem;}
-    div[data-testid="stMetric"] {
-        background: rgba(100, 130, 160, 0.09); border: 1px solid rgba(100, 130, 160, 0.25);
-        padding: 15px; border-radius: 12px;
-    }
-    .hero {
-        padding: 22px 24px; border-radius: 16px;
-        background: linear-gradient(115deg, #102b46, #176b87);
-        color: white; margin-bottom: 18px;
-    }
-    .hero h1 {color: white; margin: 0;}
-    .hero p {color: #e3f2f8; margin: 6px 0 0 0;}
+.stApp {background: #101719;}
+.stApp::before {content:''; position:fixed; inset:-35px; pointer-events:none; background:linear-gradient(110deg,#101719aa,#10171955), repeating-linear-gradient(145deg,transparent 0 105px,#293638 110px 145px,#11191c 150px 205px), radial-gradient(ellipse at 85% 5%,#247342 0%,transparent 32%); filter:blur(17px); opacity:.65;}
+[data-testid="stAppViewContainer"] {background:transparent;}
+[data-testid="stHeader"] {background:transparent;}
+[data-testid="stSidebar"] {background:#101719d9; border-right:1px solid #ffffff0b;}
+.block-container {padding-top:2rem; padding-bottom:2rem; max-width:1600px;}
+[data-testid="stMetric"], [data-testid="stVerticalBlockBorderWrapper"] {background:#192225e8; border:1px solid #ffffff0b; border-radius:13px; padding:15px; box-shadow:0 5px 18px #0002; backdrop-filter:blur(12px);}
+[data-testid="stMetricValue"] {color:#f4f7f5;}
+[data-testid="stMetric"] {transition:transform .2s,border-color .2s;}
+[data-testid="stMetric"]:hover {transform:translateY(-2px);border-color:#46df7966;}
+.stButton button,.stDownloadButton button,.stFormSubmitButton button {border-radius:8px;}
+button[kind="primary"] {background:#39dc65;color:#08180d;border:0;font-weight:700;}
+[data-testid="stSidebar"] [role="radiogroup"] label {padding:9px;border-radius:8px;}
+[data-testid="stSidebar"] [role="radiogroup"] label:has(input:checked) {background:#18572e;}
+[data-testid="stSidebar"] [role="radiogroup"] label:hover {background:#214631;}
+[data-testid="stDataFrame"] {border-radius:8px;overflow:hidden;}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;}}
 </style>
 """, unsafe_allow_html=True)
 
-st.sidebar.title("🚚 LogiSmart AI")
-st.sidebar.caption("Интеллектуальная логистическая система")
-page = st.sidebar.radio(
-    "Навигация",
-    ["Главная", "Заказы", "Транспорт", "ИИ-анализ", "Оптимизация маршрута", "Прогноз задержек", "Аналитика"]
-)
+pages = ["Главная", "Заказы", "Транспорт", "Оптимизация маршрута", "ИИ-анализ", "Прогноз задержек", "Аналитика"]
+labels = dict(zip(pages, ["⌂  Главная", "▣  Заказы", "▱  Автопарк", "♧  Маршруты", "✧  ИИ-анализ", "△  Прогноз задержек", "▥  Аналитика"]))
+st.sidebar.markdown("### :green[▰] LogiSmart AI")
+st.sidebar.caption("Интеллектуальная логистика")
+page = st.sidebar.radio("Навигация", pages, format_func=lambda p: labels[p], key="navigation", label_visibility="collapsed")
 st.sidebar.divider()
-st.sidebar.caption("Учебный прототип • SQLite + Gemini API")
+st.sidebar.caption("● Система управления • SQLite")
+
+def navigate(target):
+    st.session_state.navigation = target
+
+def chart_style(fig, height=260):
+    fig.update_layout(height=height, paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)", margin=dict(l=12,r=12,t=12,b=12), font_color="#dce5df")
+    fig.update_xaxes(gridcolor="#ffffff0b")
+    fig.update_yaxes(gridcolor="#ffffff12")
+    return fig
 
 orders = get_orders()
 df = pd.DataFrame(orders)
 
 if page == "Главная":
-    st.markdown('<div class="hero"><h1>LogiSmart AI</h1><p>Управление заказами, интеллектуальный анализ и оптимизация доставки</p></div>', unsafe_allow_html=True)
+    from risk_module import coords
+    st.title("Центр управления")
+    st.caption("Обзор логистической системы")
     total = len(df)
-    delivered = int((df["status"] == "Доставлен").sum()) if total else 0
-    in_progress = int((df["status"] == "В пути").sum()) if total else 0
-    delayed = int((df["status"] == "Задерживается").sum()) if total else 0
-    c1, c2, c3, c4 = st.columns(4)
-    c1.metric("Всего заказов", total)
-    c2.metric("Доставлено", delivered)
-    c3.metric("В пути", in_progress)
-    c4.metric("Задерживается", delayed)
-
     vehicles = get_vehicles()
-    st.subheader("Оперативные показатели")
-    a, b, c = st.columns(3)
-    a.metric("Доля доставленных", f"{delivered / total * 100:.1f}%" if total else "—")
-    b.metric("Свободные автомобили", sum(v['status'] == 'Свободен' for v in vehicles))
-    c.metric("Стоимость всех заказов", f"{df['cost_kzt'].sum():,.0f} ₸" if total else "0 ₸")
-    if total:
-        counts = df['status'].value_counts().rename_axis('Статус').reset_index(name='Количество')
-        st.plotly_chart(px.bar(counts, x='Статус', y='Количество', color='Статус', title='Состояние заказов'), use_container_width=True)
-    st.subheader("Последние заказы")
-    if total:
-        st.dataframe(df.sort_values("id", ascending=False).head(8), use_container_width=True, hide_index=True)
-    else:
-        st.info("Заказов пока нет. Откройте раздел «Заказы» и добавьте первый заказ.")
-    st.subheader("Как работает система")
-    st.write("1. Добавьте заказ.  2. Попросите ИИ проанализировать риски и дать рекомендации.  3. Рассчитайте порядок посещения городов.  4. Изучите статистику.")
+    active = [o for o in orders if o['status'] != 'Доставлен']
+    risks = [(o, assess(o, vehicles)) for o in active]
+    high = sum(r[0] >= 60 for _, r in risks)
+    delivered = sum(o['status'] == 'Доставлен' for o in orders)
+    in_progress = sum(o['status'] == 'В пути' for o in orders)
+    for col, (label, value) in zip(st.columns(4), [("Всего заказов", total), ("Доставлено", delivered), ("В пути", in_progress), ("Высокий риск задержки", high)]):
+        col.metric(label, value)
+    left, right = st.columns([1,1.15])
+    with left:
+        with st.container(border=True):
+            st.markdown("**Динамика заказов**")
+            days = pd.date_range(end=pd.Timestamp(date.today()), periods=7)
+            counts = pd.Series(0, index=days)
+            if total and 'created_at' in df:
+                dates = pd.to_datetime(df['created_at'], errors='coerce').dt.normalize()
+                counts = dates.value_counts().reindex(days, fill_value=0).sort_index()
+            fig = go.Figure(go.Scatter(x=days, y=counts.values, mode='lines+markers', line=dict(color='#46df79',width=3), fill='tozeroy', fillcolor='rgba(70,223,121,.12)'))
+            fig.update_yaxes(rangemode='tozero', dtick=1 if max(counts)<=10 else None)
+            fig.update_xaxes(tickformat='%d.%m')
+            st.plotly_chart(chart_style(fig), use_container_width=True, config={'displayModeBar':False})
+            st.caption("Созданные заказы за последние 7 дней")
+    with right:
+        with st.container(border=True):
+            st.markdown("**Маршруты по Казахстану**")
+            fig = go.Figure()
+            mapped = 0
+            distance = 0
+            for o, r in risks:
+                names = [str(o[k]) for k in ('city_from','city_to')]
+                pts = [coords.get(n.strip().lower()) for n in names]
+                if any(pt is None for pt in pts): continue
+                lat, lon = zip(*pts)
+                mapped += 1
+                distance += r[2] or 0
+                fig.add_trace(go.Scattergeo(lat=lat,lon=lon,text=names,mode='lines+markers',line=dict(color='#46df79',width=2),marker=dict(size=7,color='#46df79'),showlegend=False))
+            if not mapped:
+                fig.add_trace(go.Scattergeo(lat=[51.17],lon=[71.43],text=['Астана'],mode='markers',marker=dict(size=5,color='#758980'),showlegend=False))
+            fig.update_geos(projection_type='mercator',showland=True,landcolor='#202b2e',showcountries=True,countrycolor='#64756d',showcoastlines=True,coastlinecolor='#465751',bgcolor='rgba(0,0,0,0)',showocean=True,oceancolor='#142023',lataxis_range=[39,57],lonaxis_range=[45,90])
+            st.plotly_chart(chart_style(fig),use_container_width=True,config={'displayModeBar':False})
+            st.caption(f"На карте: {mapped} из {len(active)} активных заказов · {distance:,.0f} км по прямой")
+    left, right = st.columns([1.15,1])
+    with left:
+        with st.container(border=True):
+            st.markdown("**Последние заказы**")
+            if total:
+                recent = df.sort_values('id',ascending=False).head(5)
+                view = pd.DataFrame({'№ заказа':recent.id.map(lambda x:f'#{x:04d}'),'Маршрут':recent.city_from+' → '+recent.city_to,'Статус':recent.status})
+                st.dataframe(view,hide_index=True,use_container_width=True)
+            else: st.info("Пока нет заказов.")
+            st.button("Все заказы →",on_click=navigate,args=('Заказы',))
+    with right:
+        with st.container(border=True):
+            st.markdown("### :green[✦] Gemini AI")
+            st.write(f"Заказов с высоким риском задержки: **{high}**.")
+            st.caption("Предварительная локальная оценка. Для рекомендаций Gemini выберите заказ в разделе ИИ-анализа.")
+            st.button("▶ Запустить ИИ-анализ",type='primary',use_container_width=True,on_click=navigate,args=('ИИ-анализ',))
+    with st.expander("Дополнительные показатели"):
+        a,b,c = st.columns(3)
+        a.metric("Доля доставленных", f"{delivered / total * 100:.1f}%" if total else "—")
+        b.metric("Свободные автомобили",sum(v['status']=='Свободен' for v in vehicles))
+        c.metric("Стоимость заказов",f"{df['cost_kzt'].sum():,.0f} ₸" if total else "0 ₸")
 
 elif page == "Заказы":
     st.title("📦 Управление заказами")
@@ -238,7 +296,7 @@ elif page == "Оптимизация маршрута":
             c2.metric("Условное время движения", f"{km/speed:.1f} ч")
             fig = go.Figure(go.Scattergeo(lat=lat, lon=lon, text=names,
                             mode="lines+markers+text", textposition="top center",
-                            line=dict(width=3, color="#176b87"), marker=dict(size=10)))
+                            line=dict(width=3, color="#46df79"), marker=dict(size=10)))
             fig.update_geos(projection_type="mercator", showland=True,
                             showcountries=True, lataxis_range=[39, 57], lonaxis_range=[45, 90])
             fig.update_layout(height=480, margin=dict(l=0,r=0,t=0,b=0))
